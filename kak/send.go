@@ -43,12 +43,19 @@ func Send(kctx *Context, kakCommand string, errOutFile *os.File) error {
 		sb.WriteString(fmt.Sprintf(" echo -to-file %s %s %%val{error}", errOutFile.Name(), EchoErrPrefix))
 		sb.WriteString("\n")
 	}
-	// echo error in client
-	sb.WriteString(" eval")
+	// echo error in client (but skip harmless file permission errors)
+	sb.WriteString(" eval %sh{")
+	sb.WriteString(" case \"$kak_error\" in")
+	sb.WriteString(" *\"unable to restore file permissions\"*) ;;")
+	sb.WriteString(" *)")
+	sb.WriteString(" printf \"eval")
 	if kctx.Client.Name != "" {
 		sb.WriteString(fmt.Sprintf(" -try-client %s", kctx.Client.Name))
 	}
-	sb.WriteString(" %{ echo -markup {Error}kks: %val{error} }")
+	sb.WriteString(" '{ echo -markup {Error}kks: %%val{error} }'\"")
+	sb.WriteString(" ;;")
+	sb.WriteString(" esac")
+	sb.WriteString(" }")
 	sb.WriteString(" }")
 
 	go func() {
