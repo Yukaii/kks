@@ -24,9 +24,9 @@ func ReadTmp(tmp *os.File, c chan string) {
 
 	// Simple approach: Poll the file size until it stabilizes
 	// This avoids all the fsnotify race conditions and complexity
-	const pollInterval = 50 * time.Millisecond
-	const stableCount = 3 // File size must be stable for this many checks
-	const maxPolls = 60   // Max 3 seconds of polling
+	const pollInterval = 10 * time.Millisecond
+	const stableCount = 2 // File size must be stable for this many checks
+	const maxPolls = 10   // Max 3 seconds of polling
 
 	var lastSize int64
 	var stableChecks int
