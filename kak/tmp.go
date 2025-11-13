@@ -3,6 +3,7 @@ package kak
 import (
 	"log"
 	"os"
+	"time"
 
 	"github.com/fsnotify/fsnotify"
 )
@@ -21,15 +22,28 @@ func ReadTmp(tmp *os.File, c chan string) {
 		log.Fatal(err)
 	}
 
-	// while we don't get the value
-	for {
-		select {
-		case event, ok := <-watcher.Events:
-			if !ok {
-				return
-			}
-			// if file written, read it, send to chan and close/clean
-			if event.Op&fsnotify.Write == fsnotify.Write {
+	// Simple approach: Poll the file size until it stabilizes
+	// This avoids all the fsnotify race conditions and complexity
+	const pollInterval = 50 * time.Millisecond
+	const stableCount = 3 // File size must be stable for this many checks
+	const maxPolls = 60   // Max 3 seconds of polling
+
+	var lastSize int64
+	var stableChecks int
+
+	for polls := 0; polls < maxPolls; polls++ {
+		time.Sleep(pollInterval)
+
+		stat, err := os.Stat(tmp.Name())
+		if err != nil {
+			continue // File doesn't exist yet
+		}
+
+		currentSize := stat.Size()
+		if currentSize > 0 && currentSize == lastSize {
+			stableChecks++
+			if stableChecks >= stableCount {
+				// Size stable, read it
 				dat, err := os.ReadFile(tmp.Name())
 				if err != nil {
 					log.Fatal(err)
@@ -38,12 +52,21 @@ func ReadTmp(tmp *os.File, c chan string) {
 				watcher.Close()
 				tmp.Close()
 				os.Remove(tmp.Name())
-			}
-		case err, ok := <-watcher.Errors:
-			if !ok {
 				return
 			}
-			log.Println("error:", err)
+		} else {
+			stableChecks = 0
+			lastSize = currentSize
 		}
 	}
+
+	// Timeout - read whatever we have
+	dat, err := os.ReadFile(tmp.Name())
+	if err != nil {
+		log.Fatal(err)
+	}
+	c <- string(dat)
+	watcher.Close()
+	tmp.Close()
+	os.Remove(tmp.Name())
 }

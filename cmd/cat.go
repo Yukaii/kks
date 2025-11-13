@@ -34,6 +34,8 @@ func (c *CatCmd) Run() error {
 	}
 
 	ch := make(chan string)
+
+	// Start watching BEFORE sending the write command to avoid race conditions
 	go kak.ReadTmp(tmp, ch)
 
 	sendCmd := fmt.Sprintf("write -force %s", tmp.Name())
@@ -46,8 +48,9 @@ func (c *CatCmd) Run() error {
 
 	fmt.Print(output)
 
-	tmp.Close()
-	os.Remove(tmp.Name())
+	// Don't double-cleanup: ReadTmp already closes and removes
+	// tmp.Close()
+	// os.Remove(tmp.Name())
 
 	return nil
 }
